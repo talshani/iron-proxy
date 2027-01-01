@@ -1,4 +1,8 @@
 {
-  "version": "0.69.0-0",
-  "sha256": {}
+  "version": "0.69.0-1",
+  "sha256": {
+    "darwin-arm64": "3a425b9aa50366e89522b7690344e2e97669335ba1c789bdac67103c0ea7ddae",
+    "linux-amd64": "9aeb51d7c214d12a196037bf59d6cffc6d821da855b88172916fc3d1ba1a1e12",
+    "linux-arm64": "b14b3e005352a34d64efc8e325f8e6514ae3dd07c05806fe2ae7b1bbd2dc43ad"
+  }
 }
