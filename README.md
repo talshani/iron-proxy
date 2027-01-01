@@ -93,6 +93,8 @@ Or build from source:
 go build -o iron-proxy ./cmd/iron-proxy
 ```
 
+This fork is also a Nix flake: see [docs/nix-flake.md](docs/nix-flake.md).
+
 ## Quick start
 
 ```bash

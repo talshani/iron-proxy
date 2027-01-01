@@ -1,0 +1,131 @@
+# Releases this fork: run it by hand from main, with the version to release.
+#
+# It builds every platform's binary with Nix, writes their hashes to
+# nix/release.json, commits that to main, tags the commit and publishes the
+# archives. So the flake at a tag fetches the binaries of that tag.
+name: Fork release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream's version, a dash and this fork's number, such as 0.69.0-1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # Only reads the repository: the code under test never sees a token that
+  # can write.
+  build:
+    if: github.repository == 'talshani/iron-proxy' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]]; then
+            echo "::error::the version must look like 0.69.0-1"
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
+            echo "::error::v$VERSION is already released"
+            exit 1
+          fi
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      # One build at a time: each Go build uses every core, and several at
+      # once can run out of memory.
+      - name: Run the unit tests
+        run: nix flake check --print-build-logs --max-jobs 1
+
+      - name: Build the archives
+        run: |
+          jq -n --arg version "$VERSION" '{version: $version, sha256: {}}' >nix/release.json
+          nix build --print-build-logs --max-jobs 1 .#dist
+          mkdir dist
+          cp --no-preserve=mode result/* dist/
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # for the commit, the tag and the release
+      id-token: write # for the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist
+          path: dist
+
+      # `gh attestation verify <archive> -R talshani/iron-proxy` checks it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Write the hashes and commit them
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          jq -Rn --arg version "$VERSION" '{
+            version: $version,
+            sha256: [inputs
+              | capture("^(?<hash>[0-9a-f]{64})  iron-proxy-\($version)-(?<platform>.+)\\.tar\\.gz$")
+              | {(.platform): .hash}] | add
+          }' dist/SHA256SUMS >nix/release.json
+          jq -e '.sha256 | length == 3' nix/release.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "release: v$VERSION" nix/release.json
+
+      # The release stays a draft until the tag is there. When main moved
+      # during the build, the push is refused, and nothing is tagged or
+      # published: run the workflow again.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --draft --title "v$VERSION" \
+            --notes "Built from $GITHUB_SHA by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            dist/*
+          git tag "v$VERSION"
+          if ! git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"; then
+            gh release delete "v$VERSION" --yes
+            exit 1
+          fi
+          gh release edit "v$VERSION" --draft=false --latest
+
+  # Installs the release as anyone who uses the flake does.
+  verify:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix build --print-out-paths "github:$GITHUB_REPOSITORY/v$VERSION#release"
+      - run: test "$(./result/bin/iron-proxy --version)" = "$VERSION"

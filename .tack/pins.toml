@@ -1,0 +1,11 @@
+# What flake.nix is built from, each pin locked in pins.lock.json. Change
+# pins with `tack add` and `tack rm`, move them with `tack update <pin>`,
+# and see how far each is behind with `tack look`.
+
+[tack]
+# A project that pins this one with tack may replace these pins.
+recomposable = true
+
+# Go comes from here, so `tack update nixpkgs` also brings Go's security fixes.
+[inputs.nixpkgs]
+url = "github:NixOS/nixpkgs/nixos-unstable"

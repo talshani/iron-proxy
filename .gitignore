@@ -18,3 +18,6 @@
 coverage.out
 /tmp/*
 !/tmp/.keep
+
+# Nix
+/result*
