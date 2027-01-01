@@ -21,6 +21,8 @@ jobs:
         run: go test -v -race -count=1 ./...
 
   integration-test:
+    # Needs upstream's credentials, which forks don't have.
+    if: github.repository == 'paradigmxyz/iron-proxy'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
