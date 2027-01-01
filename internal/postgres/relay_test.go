@@ -118,10 +118,9 @@ func TestRelayClosesConnectionForOversizedFrontendMessage(t *testing.T) {
 	header[0] = 'Q'
 	// The protocol length includes its own four bytes, but not the message type.
 	binary.BigEndian.PutUint32(header[1:], uint32(maxFrontendMessageBodyLen+5))
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(time.Second)))
 	_, err := client.Write(header)
 	require.NoError(t, err)
-
-	require.NoError(t, client.SetReadDeadline(time.Now().Add(time.Second)))
 	_, err = client.Read(make([]byte, 1))
 	require.ErrorIs(t, err, io.EOF)
 
@@ -171,10 +170,9 @@ func TestRelayClosesConnectionForOversizedBackendMessage(t *testing.T) {
 	header[0] = 'D' // DataRow
 	// The protocol length includes its own four bytes, but not the message type.
 	binary.BigEndian.PutUint32(header[1:], uint32(maxBackendMessageBodyLen+5))
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(time.Second)))
 	_, err := upstream.Write(header)
 	require.NoError(t, err)
-
-	require.NoError(t, client.SetReadDeadline(time.Now().Add(time.Second)))
 	_, err = client.Read(make([]byte, 1))
 	require.ErrorIs(t, err, io.EOF)
 
